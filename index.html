@@ -128,7 +128,7 @@ var PHOTOS={"Zoe":"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQ
 if(!S.fix1){["Fabrizio","Lipa","Sofia","Damiano","Zoe"].forEach(function(n,i){if(!S.members.some(function(m){return m.name===n}))S.members.push({id:uid(),name:n,color:COL[i],role:"Familiare",tags:""})});S.fix1=1;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 S.members.forEach(function(m){if(PHOTOS[m.name]&&!m.photo)m.photo=PHOTOS[m.name]});
 ["bills","fines","trips","dl","purch","wish","docs","prat","intf","health"].forEach(function(k){S[k]=S[k]||[]});
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}syncPush()}
 var view="agenda",who="all",cy=new Date().getFullYear(),cm=new Date().getMonth(),sel=iso(0);
 var TABSALL=[["agenda","Agenda"],["appuntamenti","Appuntamenti"],["compiti","Promemoria"],["scadenze","Scadenze"],["spesa","Lista della spesa"],["spese","Spese"],["desideri","Desideri"],["documentazione","Documentazione"],["salute","Salute"],["interessi","Interessi"]],TABSONE=[["agenda","Agenda"],["appuntamenti","Appuntamenti"],["compiti","Promemoria"],["scadenze","Scadenze"],["spesa","Lista della spesa"],["spese","Spese"],["desideri","Desideri"],["documentazione","Documentazione"],["salute","Salute"],["interessi","Interessi"]],TABS=TABSALL;
 var M=function(id){return S.members.filter(function(m){return m.id===id})[0]};
@@ -202,6 +202,27 @@ health:[["title","Descrizione","text"],["date","Data","date"],["note","Note","ar
 function editHtml(){if(!EDIT)return"";var f=FIELDS[EDIT.k],it=(S[EDIT.k]||[]).filter(function(x){return x.id===EDIT.id})[0];if(!f||!it){EDIT=null;return""}
 return'<div class="ovl" role="dialog" aria-modal="true" aria-label="Modifica voce"><form class="card edf" data-edit="'+EDIT.k+'" data-id="'+EDIT.id+'"><h2>Modifica</h2>'+f.map(function(x,i){var v=it[x[0]];if(v==null)v="";var st=' style="width:100%;flex:none"';return'<label style="display:block;margin-bottom:10px;font-size:.85rem;color:var(--mu)">'+x[1]+(x[2]==="area"?'<textarea name="'+x[0]+'" rows="4"'+st+'>'+esc(v)+'</textarea>':'<input name="'+x[0]+'" type="'+(x[2]==="number"?"number":x[2])+'"'+(x[2]==="number"?' step="0.01" min="0"':'')+' value="'+esc(v)+'"'+(i===0?' required':'')+st+'>')+'</label>'}).join("")+'<div style="display:flex;gap:8px;margin-top:6px"><button class="btn">Salva modifiche</button><button type="button" class="btn g" data-act="ecancel">Annulla</button></div></form></div>'}
 function addEdit(){document.querySelectorAll("#main button.x[data-act=del]").forEach(function(b){var k=b.dataset.k;if(!FIELDS[k]||b.classList.contains("nd"))return;var e=document.createElement("button");e.className="x";e.dataset.act="edit";e.dataset.k=k;e.dataset.id=b.dataset.id;e.setAttribute("aria-label","Modifica");e.textContent="✎";b.parentNode.insertBefore(e,b)})}
+var FBCFG={"apiKey":"AIzaSyA0JdtR5jQozHepLP2J46jRCsXL_2pAh7k","authDomain":"famiglia-app-f89f3.firebaseapp.com","projectId":"famiglia-app-f89f3","storageBucket":"famiglia-app-f89f3.firebasestorage.app","messagingSenderId":"560481280580","appId":"1:560481280580:web:7842b8ce04a6f601b1d211"},SYNCK="famiglia-sync-key",CLIENT=uid()+uid(),SY={st:"off",msg:""},syncRef=null,syncFns=null,syncUnsub=null,pushT=null;
+var IMP=function(u){return(window.__IMP||function(x){return import(x)})(u)};
+function syncCode(){try{return localStorage.getItem(SYNCK)||""}catch(e){return""}}
+function ncode(c){return String(c||"").toLowerCase().replace(/[^a-z0-9]/g,"")}
+function fixS(){["events","tasks","shop","exp","ideas","bills","fines","trips","dl","purch","wish","docs","prat","intf","health"].forEach(function(k){S[k]=S[k]||[]});S.fix1=1;if(who!=="all"&&!M(who))who="all"}
+function rr(){var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest&&a.closest("#main")){setTimeout(rr,2000);return}render()}
+async function syncInit(){if(!FBCFG)return;var code=ncode(syncCode());if(code.length<16){SY={st:"off",msg:""};return}
+SY={st:"conn",msg:"Connessione in corso…"};
+try{var A=await IMP("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),F=await IMP("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+var app=A.getApps().length?A.getApp():A.initializeApp(FBCFG),db=F.getFirestore(app),id=(await sha("sync|"+code)).slice(0,40);
+syncRef=F.doc(db,"families",id);syncFns=F;
+syncUnsub=F.onSnapshot(syncRef,function(snap){if(snap.metadata&&snap.metadata.hasPendingWrites)return;
+if(!snap.exists()){SY={st:"on",msg:"Collegato. Carico i dati di questo telefono online."};syncPush(true);rr();return}
+var d=snap.data();SY={st:"on",msg:"Sincronizzazione attiva"};
+if(d.by===CLIENT){rr();return}
+try{var n=JSON.parse(d.d);if(!n||!Array.isArray(n.members)||!n.members.length)return;S=n;fixS();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}catch(e){return}
+rr()},function(){SY={st:"err",msg:"Errore di connessione. Controlla internet e il codice."};rr()})}
+catch(e){SY={st:"err",msg:"Impossibile avviare la sincronizzazione."};rr()}}
+function syncPush(now){if(!syncRef||!syncFns)return;clearTimeout(pushT);pushT=setTimeout(function(){syncFns.setDoc(syncRef,{d:JSON.stringify(S),ts:Date.now(),by:CLIENT}).catch(function(){SY={st:"err",msg:"Non riesco a salvare online. Riprovo alla prossima modifica."}})},now?0:600)}
+function syncCard(){if(!FBCFG)return"";var t=SY.st==="off"?"Non attiva. Inserisci lo stesso codice su ogni telefono.":SY.msg;
+return'<div class="card"><h2>Sincronizzazione</h2><p class="m" style="margin:0 0 10px">Con lo stesso codice segreto, i telefoni vedono gli stessi dati in tempo reale.</p><input id="synccode" placeholder="Codice segreto di sincronizzazione" value="'+esc(syncCode())+'" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;-webkit-text-security:disc" aria-label="Codice segreto di sincronizzazione"><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" data-act="syncon">Attiva</button><button class="btn g" data-act="syncoff">Disattiva</button></div><div class="m" id="syncmsg" aria-live="polite" style="margin-top:8px">'+esc(t)+'</div></div>'}
 function dues(){var r=[];
 S.dl.forEach(function(x){r.push({id:x.id,k:"dl",lab:"Scadenza",title:x.title,date:x.date,who:x.who,done:x.done,ov:1})});
 S.events.forEach(function(x){r.push({id:x.id,k:"events",lab:"Appuntamento",title:x.title,date:x.date,time:x.time,place:x.place,who:x.who})});
@@ -288,6 +309,7 @@ famiglia:function(){
   return'<div class="card"><h2>Membri e interessi</h2>'+S.members.map(function(m){return'<div class="row">'+dot(m.id)+'<div class="t"><strong>'+esc(m.name)+'</strong> <span class="m">'+esc(m.role)+'</span><br><input data-act="tags" data-id="'+m.id+'" value="'+esc(m.tags)+'" placeholder="Interessi separati da virgola" aria-label="Interessi di '+esc(m.name)+'" style="width:100%;margin-top:4px"></div><button class="x" data-act="delm" data-id="'+m.id+'" aria-label="Rimuovi '+esc(m.name)+'">×</button></div>'}).join("")+'</div>'
   +'<div class="card"><h2>Aggiungi un membro</h2><form class="add" data-form="members"><input name="name" placeholder="Nome" required><input name="role" placeholder="Ruolo (es. Nonna)"><input name="tags" placeholder="Interessi"><button class="btn">Aggiungi membro</button></form>'
   +'</div>'
+  +syncCard()
   +'<div class="card"><h2>Copia di sicurezza</h2><p class="m" style="margin:0 0 10px">I dati stanno solo su questo telefono. Salva una copia per non perderli o per spostarli su un altro telefono.</p><button class="btn" data-act="bk">Mostra i dati da copiare</button><textarea id="bkout" rows="4" readonly hidden style="width:100%;margin-top:8px" aria-label="Dati da copiare"></textarea><textarea id="bkin" rows="4" placeholder="Incolla qui i dati copiati per ripristinarli" style="width:100%;margin-top:12px" aria-label="Dati da ripristinare"></textarea><button class="btn g" data-act="bkrestore" style="margin-top:8px">Ripristina i dati</button><div class="m" id="bkmsg" aria-live="polite" style="margin-top:8px">'+esc(BKM)+'</div></div>';
 }};
 
@@ -297,7 +319,7 @@ document.addEventListener("click",function(ev){
   var el=ev.target.closest("[data-act]");if(!el)return;
   var a=el.dataset.act,id=el.dataset.id,k=el.dataset.k;
   if(a==="who")who=id;
-  else if(a==="tab")view=id;else if(a==="bk"){var o=document.getElementById("bkout");o.hidden=false;o.value=JSON.stringify(S);o.focus();o.select();var m=document.getElementById("bkmsg");m.textContent="Copia tutto il testo qui sopra e conservalo (per esempio in una nota).";try{navigator.clipboard.writeText(o.value).then(function(){m.textContent="Dati copiati. Incollali in una nota per conservarli."},function(){})}catch(e){}return}else if(a==="bkrestore"){var t=(document.getElementById("bkin").value||"").trim();try{var d=JSON.parse(t);if(!d||!Array.isArray(d.members)||!d.members.length)throw 0;S=d;["events","tasks","shop","exp","ideas","bills","fines","trips","dl","purch","wish","docs","prat","intf","health"].forEach(function(k){S[k]=S[k]||[]});S.fix1=1;save();BKM="Dati ripristinati."}catch(e){BKM="Testo non valido: incolla i dati copiati senza modificarli."}}else if(a==="edit")EDIT={k:k,id:id};else if(a==="ecancel")EDIT=null;else if(a==="go")view=id;else if(a==="search")view="cerca";else if(a==="help")view="guida";else if(a==="day")sel=id;else if(a==="mprev"){cm--;if(cm<0){cm=11;cy--}}else if(a==="mnext"){cm++;if(cm>11){cm=0;cy++}}else if(a==="mtoday"){cy=new Date().getFullYear();cm=new Date().getMonth();sel=today}
+  else if(a==="tab")view=id;else if(a==="syncon"){var sv=document.getElementById("synccode").value;if(ncode(sv).length<16){SY={st:"err",msg:"Il codice deve avere almeno 16 caratteri."}}else{try{localStorage.setItem(SYNCK,sv)}catch(e){}if(syncUnsub){try{syncUnsub()}catch(e){}syncUnsub=null;syncRef=null}syncInit()}}else if(a==="syncoff"){try{localStorage.removeItem(SYNCK)}catch(e){}if(syncUnsub){try{syncUnsub()}catch(e){}}syncUnsub=null;syncRef=null;SY={st:"off",msg:""}}else if(a==="bk"){var o=document.getElementById("bkout");o.hidden=false;o.value=JSON.stringify(S);o.focus();o.select();var m=document.getElementById("bkmsg");m.textContent="Copia tutto il testo qui sopra e conservalo (per esempio in una nota).";try{navigator.clipboard.writeText(o.value).then(function(){m.textContent="Dati copiati. Incollali in una nota per conservarli."},function(){})}catch(e){}return}else if(a==="bkrestore"){var t=(document.getElementById("bkin").value||"").trim();try{var d=JSON.parse(t);if(!d||!Array.isArray(d.members)||!d.members.length)throw 0;S=d;["events","tasks","shop","exp","ideas","bills","fines","trips","dl","purch","wish","docs","prat","intf","health"].forEach(function(k){S[k]=S[k]||[]});S.fix1=1;save();BKM="Dati ripristinati."}catch(e){BKM="Testo non valido: incolla i dati copiati senza modificarli."}}else if(a==="edit")EDIT={k:k,id:id};else if(a==="ecancel")EDIT=null;else if(a==="go")view=id;else if(a==="search")view="cerca";else if(a==="help")view="guida";else if(a==="day")sel=id;else if(a==="mprev"){cm--;if(cm<0){cm=11;cy--}}else if(a==="mnext"){cm++;if(cm>11){cm=0;cy++}}else if(a==="mtoday"){cy=new Date().getFullYear();cm=new Date().getMonth();sel=today}
   else if(a==="del"){S[k]=S[k].filter(function(x){return x.id!==id});save()}
   else if(a==="tog"){S[k].forEach(function(x){if(x.id===id)x.done=el.checked});save()}
   else if(a==="clearshop"){S.shop=S.shop.filter(function(s){return!s.done});save()}
@@ -346,6 +368,7 @@ el.addEventListener("click",function(e){var b=e.target.closest("[data-n]");if(b)
 document.addEventListener("keydown",kd);draw()}
 render();
 lockInit();
+syncInit();
 })();
 </script>
 </body>

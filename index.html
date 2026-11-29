@@ -149,9 +149,27 @@ function chrome(){
 }
 function list(items,fn,empty){return items.length?items.map(fn).join(""):'<div class="empty">'+empty+'</div>'}
 var SMP;
-async function initScan(){try{if(!document.getElementById("scan")||!window.claude)return;if(SMP===undefined)SMP=await window.claude.use("sample");if(!SMP)return;var l=await SMP.limits();if(!(l&&l.images))return;var el=document.getElementById("scan");if(el)el.style.display="inline-block"}catch(e){}}
+async function initScan(){try{var el=document.getElementById("scan");if(!el)return;var ok=false;if(window.claude){try{if(SMP===undefined)SMP=await window.claude.use("sample");if(SMP){var l=await SMP.limits();ok=!!(l&&l.images)}}catch(e){SMP=null}}if(!ok)SMP=null;el=document.getElementById("scan");if(el)el.style.display="inline-block"}catch(e){}}
 function shrink(f){return new Promise(function(res,rej){var u=URL.createObjectURL(f),im=new Image();im.onload=function(){var k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(function(b){b?res(b):rej(new Error("x"))},"image/jpeg",.85)};im.onerror=function(){URL.revokeObjectURL(u);rej(new Error("x"))};im.src=u})}
-async function scan(el){var f=el.files&&el.files[0],msg=document.getElementById("scanmsg");if(!f||!SMP)return;msg.textContent="Sto leggendo lo scontrino…";
+function parseRc(t){var L=String(t||"").split(/\r?\n/).map(function(x){return x.trim()}).filter(Boolean),re=/(\d{1,4}[.,]\s?\d{2})(?!\d)/g,best=null,mx=null;
+function num(x){return parseFloat(x.replace(/\s/g,"").replace(",","."))}
+L.forEach(function(l){var low=l.toLowerCase(),m=l.match(re);if(!m)return;m.forEach(function(x){var n=num(x);if(!(n>=0&&n<100000))return;if(!/imponibil|iva|resto|sconto|contanti|subtot|punti|pezzi/.test(low)&&(mx===null||n>mx))mx=n});
+if(/total|da pagare|importo pagato|pagato|eur\s*$/.test(low)&&!/subtot|imponibil|iva|resto|sconto/.test(low)){var n2=num(m[m.length-1]);if(n2>=0&&(best===null||/total/.test(low)))best=n2}});
+var amt=best!==null?best:mx;
+var d=String(t||"").match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})(?!\d)/),date=null;if(d){var dd=+d[1],mm=+d[2],yy=+d[3];if(yy<100)yy+=2000;if(dd>=1&&dd<=31&&mm>=1&&mm<=12&&yy>=2000&&yy<=2100)date=yy+"-"+("0"+mm).slice(-2)+"-"+("0"+dd).slice(-2)}
+var desc="";for(var i=0;i<L.length&&i<8;i++){var l2=L[i].replace(/[^A-Za-zÀ-ÿ0-9 '&.\-]/g,"").trim();if((l2.match(/[A-Za-zÀ-ÿ]/g)||[]).length>=3&&!/^(p\.?\s?iva|c\.?f\.?|tel|via|viale|piazza)/i.test(l2)){desc=l2.split(/\s+/).slice(0,4).join(" ");break}}
+return{amt:amt,date:date,desc:desc}}
+function loadTess(){return new Promise(function(res,rej){if(window.Tesseract)return res();var s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=function(){res()};s.onerror=function(){rej(new Error("net"))};document.head.appendChild(s)})}
+async function scanOcr(el,msg){var f=el.files&&el.files[0];if(!f)return;msg.textContent="Sto leggendo lo scontrino… la prima volta può servire un minuto.";
+try{var blob=await shrink(f).catch(function(){return f});el.value="";await loadTess();
+var r=await Tesseract.recognize(blob,"ita",{logger:function(m){if(m&&m.status==="recognizing text"&&msg)msg.textContent="Sto leggendo lo scontrino… "+Math.round((m.progress||0)*100)+"%"}});
+var o=parseRc(r&&r.data&&r.data.text);
+if(!o||o.amt===null){msg.textContent="Non riesco a leggere il totale. Riprova con più luce o inserisci a mano.";return}
+var fm=document.querySelector('form[data-form="exp"]');if(!fm)return;
+fm.elements.desc.value=String(o.desc||"Scontrino").slice(0,60);fm.elements.amt.value=o.amt.toFixed(2);fm.elements.date.value=o.date||iso(0);
+msg.textContent="Letto: "+fm.elements.desc.value+", "+eur(o.amt)+". Controlla bene l’importo e tocca Aggiungi spesa. La foto non è stata salvata."}
+catch(e){el.value="";msg.textContent="Non sono riuscito a leggere lo scontrino (serve internet). Inserisci a mano."}}
+async function scan(el){var f=el.files&&el.files[0],msg=document.getElementById("scanmsg");if(!f)return;if(!SMP)return scanOcr(el,msg);msg.textContent="Sto leggendo lo scontrino…";
 try{var blob=await shrink(f).catch(function(){return f});el.value="";
 var r=await SMP.json("Questa e la foto di uno scontrino. Rispondi SOLO con un JSON di questa forma: {\"desc\":\"nome del negozio o breve descrizione, massimo 4 parole\",\"amt\":totale pagato come numero con il punto decimale,\"date\":\"AAAA-MM-GG se la data e leggibile, altrimenti null\"}. Se non e uno scontrino o il totale non e leggibile, rispondi {\"amt\":null}.",{images:blob,modelTier:"quick",cache:false});
 blob=null;f=null;

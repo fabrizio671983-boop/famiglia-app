@@ -256,7 +256,7 @@ if(it.place)L.push("LOCATION:"+icsT(it.place));
 var a1=tm?"-P1D":"-PT15H",a2=tm?"-PT1H":"PT9H";
 [a1,a2].forEach(function(t){L.push("BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+icsT(title),"TRIGGER:"+t,"END:VALARM")});
 L.push("END:VEVENT","END:VCALENDAR");
-var ics=L.join("\r\n");try{if(navigator.standalone&&window.File&&navigator.share&&navigator.canShare){var fl=new File([ics],"evento.ics",{type:"text/calendar"});if(navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:title}).catch(function(){});return}}}catch(e){}
+var ics=L.join("\r\n");try{if(window.File&&navigator.share&&navigator.canShare){var fl=new File([ics],"evento.ics",{type:"text/calendar"});if(navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:title}).catch(function(){});return}}}catch(e){}
 try{var b=new Blob([ics],{type:"text/calendar;charset=utf-8"}),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download="famiglia-evento.ics";document.body.appendChild(a);a.click();setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(u)},4000)}catch(e){}}
 function calBtn(k,id){return CALK[k]?'<button class="x" data-act="cal" data-k="'+k+'" data-id="'+id+'" aria-label="Aggiungi al calendario">\ud83d\udcc5</button>':""}
 function dues(){var r=[];
@@ -391,7 +391,6 @@ document.addEventListener("submit",function(ev){
   if(k==="trips")o={id:o.id,title:v.title,place:v.place||"",from:v.from,to:v.to,adv:parseFloat(v.adv)||0,advDate:v.advDate||"",sal:parseFloat(v.sal)||0,salDate:v.salDate||""};
   if(k==="members")o={id:o.id,name:v.name,role:v.role||"Familiare",tags:v.tags||"",color:COL[S.members.length%COL.length]};
   S[k].push(o);if(k==="events"&&o.date){sel=o.date;cy=+o.date.slice(0,4);cm=+o.date.slice(5,7)-1}save();render();
-  if(CALK[k]&&(o.date||o.due))calOpen(k,o.id);
 });
 document.addEventListener("input",function(ev){if(ev.target.id==="gtxt"){S.guide=ev.target.value;save();return}if(ev.target.id==="q"){Q=ev.target.value;var r=document.getElementById("res");if(r)r.innerHTML=searchHtml(Q)}});
 var CODEHASH="8ffbcb37be42ddca0ba85fe58444337ffc531d598b13bbda6540d70614bfbce3",CODELEN=4;

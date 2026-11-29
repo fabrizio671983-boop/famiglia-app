@@ -238,7 +238,7 @@ if(it.place)L.push("LOCATION:"+icsT(it.place));
 var a1=tm?"-P1D":"-PT15H",a2=tm?"-PT1H":"PT9H";
 [a1,a2].forEach(function(t){L.push("BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+icsT(title),"TRIGGER:"+t,"END:VALARM")});
 L.push("END:VEVENT","END:VCALENDAR");
-var ics=L.join("\r\n");try{if(window.File&&navigator.share&&navigator.canShare){var fl=new File([ics],"evento.ics",{type:"text/calendar"});if(navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:title}).catch(function(){});return}}}catch(e){}
+var ics=L.join("\r\n");try{if(navigator.standalone&&window.File&&navigator.share&&navigator.canShare){var fl=new File([ics],"evento.ics",{type:"text/calendar"});if(navigator.canShare({files:[fl]})){navigator.share({files:[fl],title:title}).catch(function(){});return}}}catch(e){}
 try{var b=new Blob([ics],{type:"text/calendar;charset=utf-8"}),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download="famiglia-evento.ics";document.body.appendChild(a);a.click();setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(u)},4000)}catch(e){}}
 function calBtn(k,id){return CALK[k]?'<button class="x" data-act="cal" data-k="'+k+'" data-id="'+id+'" aria-label="Aggiungi al calendario">\ud83d\udcc5</button>':""}
 function dues(){var r=[];
